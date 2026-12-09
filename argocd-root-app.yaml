@@ -1,0 +1,31 @@
+---
+# Root ArgoCD Application (app-of-apps pattern).
+#   oc apply -f argocd-root-app.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root-app
+  namespace: openshift-gitops
+spec:
+  project: default
+  source:
+    # TODO: replace with the Git repository that contains this repo's content.
+    repoURL: https://github.com/<org>/<repo>.git
+    targetRevision: HEAD
+    path: operators
+    directory:
+      recurse: false
+      include: "*-application.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openshift-gitops
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

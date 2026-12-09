@@ -1,0 +1,61 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: opensearch
+---
+apiVersion: opensearch.org/v1
+kind: OpenSearchCluster
+metadata:
+  name: opensearch
+  namespace: opensearch
+spec:
+  general:
+    serviceName: opensearch
+    serviceAccount: opensearch
+    version: "3"
+    setVMMaxMapCount: false
+  security:
+    tls:
+      transport:
+        generate: true
+      http:
+        generate: true
+  dashboards:
+    enable: true
+    version: "3"
+    replicas: 1
+    securityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+    resources:
+      requests:
+        cpu: "200m"
+        memory: "1Gi"
+      limits:
+        cpu: "1"
+        memory: "1Gi"
+  bootstrap:
+    storageClass: lvms-vg1
+  nodePools:
+    - component: nodes
+      replicas: 1
+      roles:
+        - cluster_manager
+        - data
+        - ingest
+      diskSize: "20Gi"
+      persistence:
+        pvc:
+          storageClass: lvms-vg1
+          accessModes:
+            - ReadWriteOnce
+      resources:
+        requests:
+          cpu: "500m"
+          memory: "4Gi"
+        limits:
+          cpu: "2"
+          memory: "4Gi"

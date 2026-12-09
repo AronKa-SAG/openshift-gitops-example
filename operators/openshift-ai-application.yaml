@@ -1,0 +1,37 @@
+---
+# ArgoCD Application: deploys all manifests in sno-install/operators/openshift-ai
+# (cert-manager, NFD, NVIDIA GPU operator + ClusterPolicy, OpenShift AI operator,
+# DataScienceCluster, HardwareProfile) to the local cluster.
+# Must live in the namespace of the ArgoCD instance (openshift-gitops).
+# Apply: oc apply -f sno-install/operators/openshift-ai-application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-ai-operators
+  namespace: openshift-gitops
+spec:
+  project: default
+  source:
+    # TODO: replace with the Git repository that contains this repo's content.
+    repoURL: https://github.com/<org>/<repo>.git
+    targetRevision: main
+    path: sno-install/operators/openshift-ai
+    directory:
+      recurse: false
+  destination:
+    # Target is the cluster ArgoCD runs in. Namespaces come from the manifests.
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      # CRs (DataScienceCluster, ClusterPolicy, NodeFeatureDiscovery,
+      # HardwareProfile) only exist after their operator is installed.
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m
