@@ -1,8 +1,4 @@
 ---
-# ArgoCD Application: deploys the cluster-monitoring-config ConfigMap
-# (Prometheus retention + PVC) from sno-install/operators/cluster-monitoring-config.
-# Must live in the namespace of the ArgoCD instance (openshift-gitops).
-# Apply: oc apply -f sno-install/operators/cluster-monitoring-config-application.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -11,14 +7,12 @@ metadata:
 spec:
   project: default
   source:
-    # TODO: replace with the Git repository that contains this repo's content.
-    repoURL: https://github.com/<org>/<repo>.git
+    repoURL: https://github.com/AronKa-SAG/openshift-gitops-example.git
     targetRevision: main
-    path: sno-install/operators/cluster-monitoring-config
+    path: cluster-config/cluster-monitoring-config
     directory:
       recurse: false
   destination:
-    # Target is the cluster ArgoCD runs in. Namespaces come from the manifests.
     server: https://kubernetes.default.svc
   syncPolicy:
     automated:
