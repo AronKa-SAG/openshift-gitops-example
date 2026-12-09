@@ -8,14 +8,19 @@ metadata:
   namespace: openshift-gitops
 spec:
   project: default
-  source:
-    # TODO: replace with the Git repository that contains this repo's content.
-    repoURL: https://github.com/<org>/<repo>.git
-    targetRevision: HEAD
-    path: operators
-    directory:
-      recurse: false
-      include: "*-application.yaml"
+  sources:
+    - repoURL: https://github.com/AronKa-SAG/openshift-gitops-example.git
+      targetRevision: HEAD
+      path: operators
+      directory:
+        recurse: false
+        include: "*-application.yaml"
+    - repoURL: https://github.com/AronKa-SAG/openshift-gitops-example.git
+      targetRevision: HEAD
+      path: cluster-config
+      directory:
+        recurse: false
+        include: "*-application.yaml"
   destination:
     server: https://kubernetes.default.svc
     namespace: openshift-gitops
@@ -24,7 +29,7 @@ spec:
       prune: true
       selfHeal: true
     retry:
-      limit: 10
+      limit: 5
       backoff:
         duration: 30s
         factor: 2
