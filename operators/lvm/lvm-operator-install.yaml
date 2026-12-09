@@ -4,6 +4,7 @@ kind: Namespace
 metadata:
   name: openshift-storage
   labels:
+    argocd.argoproj.io/managed-by: openshift-gitops
     name: openshift-storage
     openshift.io/cluster-monitoring: "true"
 ---

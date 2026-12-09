@@ -4,6 +4,7 @@ kind: Namespace
 metadata:
   name: openshift-nfd
   labels:
+    argocd.argoproj.io/managed-by: openshift-gitops
     name: openshift-nfd
     openshift.io/cluster-monitoring: "true"
 ---

@@ -19,6 +19,9 @@ spec:
       jqPathExpressions:
         - .webhooks[]?.clientConfig.caBundle
   syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        argocd.argoproj.io/managed-by: openshift-gitops
     automated:
       prune: false
       selfHeal: true

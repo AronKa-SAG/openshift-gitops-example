@@ -4,6 +4,7 @@ kind: Namespace
 metadata:
   name: cert-manager-operator
   labels:
+    argocd.argoproj.io/managed-by: openshift-gitops
     openshift.io/cluster-monitoring: "true"
 ---
 apiVersion: operators.coreos.com/v1
