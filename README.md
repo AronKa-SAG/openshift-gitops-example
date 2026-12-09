@@ -8,30 +8,15 @@ openshift-gitops-example/
 ├── openshift-gitops-install.yaml          Bootstrap: installs the OpenShift GitOps operator (Argo CD) via OLM
 ├── argocd-root-app.yaml                   Root Argo CD Application (app-of-apps), applied by hand once
 ├── operators/                             Operators and their instances
-│   ├── openshift-gitops-install.yaml      Documented copy of the GitOps operator install (not picked up by Argo CD)
 │   ├── lvm-application.yaml               Argo CD Application for operators/lvm
-│   ├── lvm/
-│   │   ├── lvm-operator-install.yaml      Namespace, OperatorGroup, Subscription of the LVM Storage operator
-│   │   └── lvm-cluster-instance.yml       LVMCluster (volume group vg1, StorageClass lvms-vg1)
+│   ├── lvm/                               LVM Storage operator
 │   ├── opensearch-application.yaml        Argo CD Application for operators/opensearch
-│   ├── opensearch/
-│   │   ├── opensearch-cluster.yaml        Namespace opensearch and the OpenSearchCluster CR
-│   │   ├── opensearch-rbac.yaml           ServiceAccount, Role/RoleBinding and SCC for the OpenSearch pods
-│   │   └── opensearch-route.yaml          Route for OpenSearch Dashboards
+│   ├── opensearch/                        OpenSearch operator (Helm chart Application) and OpenSearchCluster
 │   ├── openshift-ai-application.yaml      Argo CD Application for operators/openshift-ai
-│   └── openshift-ai/
-│       ├── cert-manager-install.yaml      cert-manager operator
-│       ├── nfd-install.yaml               Node Feature Discovery operator
-│       ├── nfd-instance.yaml              NodeFeatureDiscovery instance
-│       ├── nvidia-gpu-install.yaml        NVIDIA GPU operator
-│       ├── nvidia-cluster-policy.yaml     NVIDIA ClusterPolicy (gpu-cluster-policy)
-│       ├── openshift-ai-install.yaml      Red Hat OpenShift AI operator
-│       ├── openshift-ai-dataScienceCluster.yaml  DataScienceCluster (default-dsc)
-│       └── openshift-ai-hardwareProfile.yaml     HardwareProfile gpu-profile-4-8
+│   └── openshift-ai/                      Operators needed to deploy OpenShift AI models
 └── cluster-config/                        Cluster-level configuration (no operators)
     ├── cluster-monitoring-config-application.yaml  Argo CD Application for cluster-config/cluster-monitoring-config
-    └── cluster-monitoring-config/
-        └── cluster-monitoring-config.yaml  Prometheus retention and PVC settings
+    └── cluster-monitoring-config/          PVC settings
 ```
 
 Conventions:
@@ -71,12 +56,28 @@ oc apply -f argocd-root-app.yaml
 |---|---|---|---|
 | (bootstrap) | `openshift-gitops-install.yaml` | OpenShift GitOps operator (`openshift-gitops-operator`, channel `gitops-1.22`) | Provides Argo CD, which deploys everything else. |
 | `lvm` | `operators/lvm` | LVM Storage operator (`lvms-operator`, namespace `openshift-storage`, channel `stable-4.22`) and `LVMCluster` `lvmcluster` (device class `vg1`, thin pool `thin-pool-1`, 90% of the disk, overprovision ratio 10) | Local storage on a single-node cluster. Creates the StorageClass `lvms-vg1` used by the other components. |
-| `opensearch` | `operators/opensearch` | Namespace `opensearch`, `OpenSearchCluster` `opensearch` (1 node with roles cluster_manager/data/ingest, 20Gi on `lvms-vg1`, Dashboards with 1 replica), RBAC and SCC `opensearch-init-root`, Route `opensearch-dashboards` | Vector and text search store for the RAG ingestion and retrieval services. |
+| `opensearch` | `operators/opensearch` | Child Application `opensearch-operator` (Helm chart `opensearch-operator` 3.0.14 into namespace `opensearch-operator`), namespace `opensearch`, `OpenSearchCluster` `opensearch` (1 node with roles cluster_manager/data/ingest, 20Gi on `lvms-vg1`, Dashboards with 1 replica), RBAC and SCC `opensearch-init-root`, Route `opensearch-dashboards` | Vector and text search store for the RAG ingestion and retrieval services. The operator is not available through OLM, so it is installed from the upstream Helm chart. |
 | `openshift-ai-operators` | `operators/openshift-ai` | cert-manager operator, Node Feature Discovery (operator and `nfd-instance`), NVIDIA GPU operator (channel `v26.7`, certified-operators) with `ClusterPolicy` `gpu-cluster-policy`, Red Hat OpenShift AI operator (`rhods-operator`, channel `stable-3.5`), `DataScienceCluster` `default-dsc`, `HardwareProfile` `gpu-profile-4-8` | Everything needed to serve models on a GPU: NFD labels the GPU node, the GPU operator installs the drivers, OpenShift AI (KServe, dashboard, workbenches, pipelines, ...) runs the models. The HardwareProfile offers 4-8 CPUs, 8-32 GiB memory and 1 GPU. |
 | `cluster-monitoring-config` | `cluster-config/cluster-monitoring-config` | ConfigMap `cluster-monitoring-config` in `openshift-monitoring` | Limits Prometheus to 7 days / 15GB and puts it on a 20Gi PVC (`lvms-vg1`), so it cannot fill up the node disk. |
 
 ### Notes
-
-- The `OpenSearchCluster` resource needs the OpenSearch Kubernetes operator. No manifest for that operator is part of this repository; it must be installed in the cluster separately.
 - `LVMCluster` selects the disk by path (`/dev/disk/by-path/virtio-pci-0000:00:0d.0` in `lvm-cluster-instance.yml`). Adjust it for other clusters.
-- `operators/openshift-gitops-install.yaml` is a commented copy of the bootstrap manifest and is not deployed by Argo CD, because its name does not match `*-application.yaml`.
+
+#### Finding the disk path on the SNO cluster
+
+Run these on the node (replace `<node>` with the name from `oc get nodes`):
+
+```bash
+# get node name
+oc get nodes
+
+# List block devices; pick an empty disk without partitions/mountpoints (not the root disk)
+oc debug node/rhcos-sno-test-1 -q -- chroot /host lsblk -o NAME,SIZE,TYPE,FSTYPE
+
+# Map the device (e.g. vdb) to its stable by-path name
+oc debug node/rhcos-sno-test-1 -q -- chroot /host ls -l /dev/disk/by-path/
+```
+
+Use the matching `/dev/disk/by-path/...` entry (without a `-partN` suffix) under `deviceSelector.paths` in `operators/lvm/lvm-cluster-instance.yml`.
+(`virtio-pci-0000:00:0d.0 -> ../../vdd` --> `/dev/disk/by-path/virtio-pci-0000:00:0d.0`)
+The disk must be unused; LVMS wipes it.
