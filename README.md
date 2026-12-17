@@ -15,6 +15,8 @@ openshift-gitops-example/
 │   ├── openshift-ai-application.yaml      Argo CD Application for operators/openshift-ai
 │   └── openshift-ai/                      Operators needed to deploy OpenShift AI models
 └── cluster-config/                        Cluster-level configuration (no operators)
+    ├── apps-dns-override-application.yaml  Argo CD Application for cluster-config/apps-dns-override
+    ├── apps-dns-override/                  CoreDNS override so pods reach *.apps (nip.io hairpin fix)
     ├── cluster-monitoring-config-application.yaml  Argo CD Application for cluster-config/cluster-monitoring-config
     └── cluster-monitoring-config/          PVC settings
 ```
@@ -59,6 +61,7 @@ oc apply -f argocd-root-app.yaml
 | `opensearch` | `operators/opensearch` | Child Application `opensearch-operator` (Helm chart `opensearch-operator` 3.0.14 into namespace `opensearch-operator`), namespace `opensearch`, `OpenSearchCluster` `opensearch` (1 node with roles cluster_manager/data/ingest, 20Gi on `lvms-vg1`, Dashboards with 1 replica), RBAC and SCC `opensearch-init-root`, Route `opensearch-dashboards` | Vector and text search store for the RAG ingestion and retrieval services. The operator is not available through OLM, so it is installed from the upstream Helm chart. |
 | `openshift-ai-operators` | `operators/openshift-ai` | cert-manager operator, Node Feature Discovery (operator and `nfd-instance`), NVIDIA GPU operator (channel `v26.7`, certified-operators) with `ClusterPolicy` `gpu-cluster-policy`, Red Hat OpenShift AI operator (`rhods-operator`, channel `stable-3.5`), `DataScienceCluster` `default-dsc`, `HardwareProfile` `gpu-profile-4-8` | Everything needed to serve models on a GPU: NFD labels the GPU node, the GPU operator installs the drivers, OpenShift AI (KServe, dashboard, workbenches, pipelines, ...) runs the models. The HardwareProfile offers 4-8 CPUs, 8-32 GiB memory and 1 GPU. |
 | `cluster-monitoring-config` | `cluster-config/cluster-monitoring-config` | ConfigMap `cluster-monitoring-config` in `openshift-monitoring` | Limits Prometheus to 7 days / 15GB and puts it on a 20Gi PVC (`lvms-vg1`), so it cannot fill up the node disk. |
+| `apps-dns-override` | `cluster-config/apps-dns-override` | Namespace `apps-dns-override` with a CoreDNS Deployment/Service (fixed ClusterIP `172.30.53.53`), and a `servers` entry in `dnses.operator.openshift.io/default` | The cluster uses `*.apps.sno.161-156-87-116.nip.io`, which resolves to the floating IP. Pods cannot reach it from inside the VPC (hairpin), so the `authentication`, `ingress` and `console` operators stay Degraded. The override answers the apps zone with the node's private IP `10.243.64.11`. Adjust zone and IP for other clusters. |
 
 ### Notes
 - `LVMCluster` selects the disk by path (`/dev/disk/by-path/virtio-pci-0000:00:0d.0` in `lvm-cluster-instance.yml`). Adjust it for other clusters.

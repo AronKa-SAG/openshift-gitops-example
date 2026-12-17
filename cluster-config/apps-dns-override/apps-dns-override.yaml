@@ -1,0 +1,119 @@
+---
+# Makes pods resolve *.apps.sno.161-156-87-116.nip.io to the node's private IP.
+# Without it nip.io returns the floating IP, which pods cannot reach from inside
+# the VPC (hairpin): authentication/ingress/console operators stay Degraded.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps-dns-override
+  labels:
+    argocd.argoproj.io/managed-by: openshift-gitops
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-apps
+  namespace: apps-dns-override
+data:
+  Corefile: |
+    apps.sno.161-156-87-116.nip.io:5353 {
+        errors
+        health
+        ready
+        template IN A apps.sno.161-156-87-116.nip.io {
+            match ".*[.]apps[.]sno[.]161-156-87-116[.]nip[.]io[.]$"
+            answer "{{ .Name }} 60 IN A 10.243.64.11"
+        }
+        template IN AAAA apps.sno.161-156-87-116.nip.io {
+            rcode NOERROR
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coredns-apps
+  namespace: apps-dns-override
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: coredns-apps
+  template:
+    metadata:
+      labels:
+        app: coredns-apps
+    spec:
+      tolerations:
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: coredns
+          # Cluster's own CoreDNS image (from ds/dns-default, ns openshift-dns).
+          image: quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:3615541f75f57f40d54ac07463577225752bf79a38330a6e23d484b0a79187fe
+          command: ["coredns"]
+          args: ["-conf", "/etc/coredns/Corefile"]
+          ports:
+            - name: dns-udp
+              containerPort: 5353
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: 5353
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8181
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/coredns
+      volumes:
+        - name: config
+          configMap:
+            name: coredns-apps
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coredns-apps
+  namespace: apps-dns-override
+spec:
+  # Fixed IP: the DNS operator forwards to an IP, not to a name.
+  clusterIP: 172.30.53.53
+  selector:
+    app: coredns-apps
+  ports:
+    - name: dns-udp
+      port: 53
+      targetPort: dns-udp
+      protocol: UDP
+    - name: dns-tcp
+      port: 53
+      targetPort: dns-tcp
+      protocol: TCP
+---
+# Forward the apps zone to the override. Keeps the other DNS defaults.
+apiVersion: operator.openshift.io/v1
+kind: DNS
+metadata:
+  name: default
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  servers:
+    - name: apps-nip-io
+      zones:
+        - apps.sno.161-156-87-116.nip.io
+      forwardPlugin:
+        policy: Sequential
+        upstreams:
+          - 172.30.53.53:53
