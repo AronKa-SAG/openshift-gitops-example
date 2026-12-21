@@ -38,6 +38,9 @@ apiVersion: security.openshift.io/v1
 kind: SecurityContextConstraints
 metadata:
   name: opensearch-init-root
+# Must beat restricted-v2, else the security job runs with a random UID
+# and securityadmin.sh fails with "Permission denied".
+priority: 10
 allowPrivilegedContainer: false
 allowPrivilegeEscalation: false
 allowHostDirVolumePlugin: false
