@@ -46,7 +46,7 @@ spec:
     storageClass: lvms-vg1
   nodePools:
     - component: nodes
-      replicas: 1
+      replicas: 3
       roles:
         - cluster_manager
         - data
