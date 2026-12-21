@@ -11,6 +11,9 @@ kind: OpenSearchCluster
 metadata:
   name: opensearch
   namespace: opensearch
+  annotations:
+    # Needs the CRD from the opensearch-operator Application (wave -1).
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   general:
     serviceName: opensearch
